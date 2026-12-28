@@ -59,14 +59,18 @@ def has_complete_price_data(response_data: Optional[dict], expected_hours: int =
 
     Ramki z price_gross=None oznaczają godziny jeszcze nieopublikowane.
     Ramki z price_gross=0.0 to legitymalnie zerowe ceny (np. nadwyżka solarna).
+    Na dniu zmiany czasu (DST) API zwraca 23 lub 25 ramek — wymagamy min. 23
+    opublikowanych cen (nie sztywno 24).
     """
     if not response_data or not isinstance(response_data.get("frames"), list):
         return False
     frames = response_data["frames"]
-    if len(frames) < expected_hours:
+    # Fall-back DST day has 25 UTC hours / spring-forward has 23; require near-full day.
+    min_hours = min(expected_hours, 23)
+    if len(frames) < min_hours:
         return False
     with_price = sum(1 for f in frames if f.get("price_gross") is not None)
-    return with_price >= expected_hours
+    return with_price >= min_hours
 
 
 def select_today_pricing_response(

@@ -292,26 +292,49 @@ class PstrykUniversalSensor(CoordinatorEntity, SensorEntity):
                         end_local_str = dt_util.as_local(end_utc_dt).isoformat(timespec='seconds')
 
                 price_value = frame.get(ATTR_PRICE_VALUE_GROSS)
+                # Unpublished hours (price_gross=None after tge_price filter) — omit from
+                # attributes. Mapping None→0.0 made DST fall-back / partial days look "free".
+                if price_value is None:
+                    continue
+
                 is_cheap_flag = False
                 is_expensive_flag = False
-
-                if price_value is not None:
-                    if cheap_threshold is not None and price_value <= cheap_threshold:
-                        is_cheap_flag = True
-                    if expensive_threshold is not None and price_value >= expensive_threshold:
-                        is_expensive_flag = True
+                if cheap_threshold is not None and price_value <= cheap_threshold:
+                    is_cheap_flag = True
+                if expensive_threshold is not None and price_value >= expensive_threshold:
+                    is_expensive_flag = True
 
                 frame_info = {
-                    "start": start_local_str, 
-                    "end": end_local_str,     
-                    "price": price_value if price_value is not None else 0.0,
+                    "start": start_local_str,
+                    "end": end_local_str,
+                    "price": price_value,
                     ATTR_PRICE_IS_CHEAP: is_cheap_flag,
                     ATTR_PRICE_IS_EXPENSIVE: is_expensive_flag,
                 }
                 formatted_frames.append(frame_info)
             except Exception as e:
                 _LOGGER.warning(f"({self.name}) Błąd podczas formatowania ramki cenowej dla atrybutów: {frame}, błąd: {e}")
-        return formatted_frames
+
+        # DST fall-back (CEST→CET): two frames share local HH. Prefer non-zero over 0 so
+        # charts/planners keyed by YYYY-MM-DDTHH do not treat the repeated hour as free.
+        deduped: Dict[str, Dict[str, Any]] = {}
+        order: List[str] = []
+        for frame_info in formatted_frames:
+            start = frame_info.get("start") or ""
+            if len(start) < 13:
+                continue
+            key = start[:10] + "T" + start[11:13]
+            prev = deduped.get(key)
+            if prev is None:
+                deduped[key] = frame_info
+                order.append(key)
+                continue
+            prev_price = prev.get("price")
+            new_price = frame_info.get("price")
+            if prev_price == 0 and new_price != 0:
+                deduped[key] = frame_info
+            # else keep first (usually CEST / already non-zero)
+        return [deduped[k] for k in order]
 
     def _calculate_average_price(self, pricing_data: Optional[Dict[str, Any]]) -> Optional[float]:
         """Oblicza średnią cenę brutto z ramek cenowych."""

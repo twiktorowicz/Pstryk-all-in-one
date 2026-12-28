@@ -346,11 +346,21 @@ class PstrykApiClientApiKey:
                 continue
 
             pricing_values = _pick_metric_container(frame, UNIFIED_PRICING_RESPONSE_KEYS)
+            price_net = _pick_value(pricing_values, "price_net", "price_net_avg")
+            price_gross = _pick_value(pricing_values, "price_gross", "price_gross_avg")
+
+            # Same unpublished-hour trap as prosumer: API may return price_gross=0.0
+            # when tge_price is still null (seen on DST fall-back duplicate hour).
+            tge_price = _pick_value(pricing_values, "tge_price")
+            if tge_price is None:
+                price_net = None
+                price_gross = None
+
             normalized_frame: Dict[str, Any] = {
                 "start": frame.get("start"),
                 "end": frame.get("end"),
-                "price_net": _pick_value(pricing_values, "price_net", "price_net_avg"),
-                "price_gross": _pick_value(pricing_values, "price_gross", "price_gross_avg"),
+                "price_net": price_net,
+                "price_gross": price_gross,
                 "is_cheap": _pick_value(pricing_values, "is_cheap"),
                 "is_expensive": _pick_value(pricing_values, "is_expensive"),
             }
