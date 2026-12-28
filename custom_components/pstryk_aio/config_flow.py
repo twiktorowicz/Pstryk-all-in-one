@@ -54,7 +54,6 @@ class PstrykConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Obsługuje przepływ konfiguracji Pstryk AIO z Kluczem API."""
 
     VERSION = 7 # Zwiększona wersja dla zmian w nazewnictwie
-    CONNECTION_CLASS = config_entries.CONN_CLASS_CLOUD_POLL
 
     def __init__(self) -> None:
         """Inicjalizacja przepływu konfiguracji."""
